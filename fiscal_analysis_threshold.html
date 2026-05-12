@@ -1,0 +1,223 @@
+
+<h2 class="sr-only">Interactive chart showing fiscal analysis cost as a percentage of total project cost. The curve rises steeply for small projects, illustrating where analysis becomes disproportionately expensive.</h2>
+
+<div style="padding: 1rem 0 0.5rem;">
+
+  <div style="display:flex;gap:18px;flex-wrap:wrap;row-gap:6px;margin-bottom:14px;font-size:12px;color:var(--color-text-secondary);align-items:center;">
+    <span style="display:flex;align-items:center;gap:5px;">
+      <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:rgba(186,117,23,0.28);border:0.5px solid rgba(133,79,11,0.3);"></span>
+      Diminishing returns
+    </span>
+    <span style="display:flex;align-items:center;gap:5px;">
+      <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:rgba(15,110,86,0.2);border:0.5px solid rgba(15,110,86,0.3);"></span>
+      Appropriate scale
+    </span>
+    <span style="display:flex;align-items:center;gap:5px;">
+      <span style="display:inline-block;width:22px;height:0;border-top:1.5px dashed rgba(133,79,11,0.65);vertical-align:middle;"></span>
+      5% cost threshold
+    </span>
+    <span style="display:flex;align-items:center;gap:5px;margin-left:auto;">
+      <span style="display:inline-block;width:22px;height:2px;background:#185FA5;border-radius:1px;"></span>
+      Analysis cost %
+    </span>
+  </div>
+
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px;flex-wrap:wrap;row-gap:6px;">
+    <span style="font-size:13px;color:var(--color-text-secondary);white-space:nowrap;">Fiscal analysis cost:</span>
+    <input type="range" id="costSlider" min="5000" max="100000" step="5000" value="25000" style="flex:1;min-width:140px;max-width:220px;">
+    <span id="costDisplay" style="font-size:13px;font-weight:500;color:var(--color-text-primary);min-width:50px;">$25K</span>
+  </div>
+
+  <div style="position:relative;width:100%;height:300px;">
+    <canvas id="myChart" role="img" aria-label="Line chart: fiscal analysis cost as a percentage of project total. Steep hyperbolic curve for small projects flattens out for large projects. A 5% acceptable threshold line marks the boundary between zones.">
+      Fiscal analysis cost as % of project drops from over 50% at small project sizes to under 2% for million-dollar-plus projects.
+    </canvas>
+  </div>
+
+  <p style="font-size:12px;color:var(--color-text-secondary);text-align:center;margin-top:10px;margin-bottom:0;">
+    At $<span id="costAmt">25K</span> analysis cost, the 5% threshold falls at
+    <span id="thresholdLabel" style="font-weight:500;color:var(--color-text-primary);">$500K</span> — below that, analysis cost becomes disproportionate to project value.
+  </p>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const SIZES = [10000,16000,25000,40000,65000,100000,160000,255000,410000,655000,1050000,1680000,2690000,4300000,6880000,10000000];
+const THRESHOLD_PCT = 5;
+const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+const textCol = isDark ? '#9c9a92' : '#73726c';
+const gridCol = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.05)';
+
+let ac = 25000;
+
+function fmt(v) {
+  if (v >= 1000000) return '$' + (Math.round(v / 100000) / 10) + 'M';
+  return '$' + Math.round(v / 1000) + 'K';
+}
+
+function fmtNoSign(v) {
+  if (v >= 1000000) return (Math.round(v / 100000) / 10) + 'M';
+  return Math.round(v / 1000) + 'K';
+}
+
+function getPct(size) {
+  return parseFloat(Math.min((ac / size) * 100, 50).toFixed(3));
+}
+
+function getThresholdSize() {
+  return ac / (THRESHOLD_PCT / 100);
+}
+
+const zonePlugin = {
+  id: 'zones',
+  beforeDraw({ ctx, chartArea: ca, scales: { x } }) {
+    const ts = getThresholdSize();
+    const tx = Math.min(Math.max(x.getPixelForValue(ts), ca.left), ca.right);
+    ctx.save();
+    ctx.fillStyle = isDark ? 'rgba(186,117,23,0.13)' : 'rgba(186,117,23,0.09)';
+    ctx.fillRect(ca.left, ca.top, tx - ca.left, ca.bottom - ca.top);
+    ctx.fillStyle = isDark ? 'rgba(15,110,86,0.11)' : 'rgba(15,110,86,0.08)';
+    ctx.fillRect(tx, ca.top, ca.right - tx, ca.bottom - ca.top);
+    ctx.strokeStyle = isDark ? 'rgba(186,117,23,0.65)' : 'rgba(133,79,11,0.6)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(tx, ca.top);
+    ctx.lineTo(tx, ca.bottom);
+    ctx.stroke();
+    ctx.restore();
+  },
+  afterDraw({ ctx, chartArea: ca, scales: { x, y } }) {
+    const ts = getThresholdSize();
+    const tx = Math.min(Math.max(x.getPixelForValue(ts), ca.left), ca.right);
+    const leftW = tx - ca.left;
+    const rightW = ca.right - tx;
+    const py = y.getPixelForValue(THRESHOLD_PCT);
+
+    ctx.save();
+    ctx.font = '500 11px "Anthropic Sans", sans-serif';
+    ctx.textAlign = 'center';
+
+    if (leftW > 90) {
+      ctx.fillStyle = isDark ? 'rgba(186,117,23,0.9)' : 'rgba(133,79,11,0.85)';
+      ctx.fillText('Diminishing returns', ca.left + leftW / 2, ca.top + 18);
+    }
+    if (rightW > 90) {
+      ctx.fillStyle = isDark ? 'rgba(29,158,117,0.9)' : 'rgba(15,110,86,0.85)';
+      ctx.fillText('Appropriate scale', tx + rightW / 2, ca.top + 18);
+    }
+
+    // Horizontal 5% reference line
+    ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.13)';
+    ctx.lineWidth = 0.75;
+    ctx.setLineDash([4, 5]);
+    ctx.beginPath();
+    ctx.moveTo(ca.left, py);
+    ctx.lineTo(ca.right, py);
+    ctx.stroke();
+
+    // 5% label
+    ctx.setLineDash([]);
+    ctx.font = '11px "Anthropic Sans", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = isDark ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.35)';
+    ctx.fillText('5%', ca.left - 4, py + 4);
+
+    // Threshold vertical label
+    if (tx > ca.left + 10 && tx < ca.right - 10) {
+      ctx.font = '500 11px "Anthropic Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = isDark ? 'rgba(186,117,23,0.85)' : 'rgba(133,79,11,0.8)';
+      const labelX = Math.min(Math.max(tx, ca.left + 28), ca.right - 28);
+      ctx.fillText(fmt(ts), labelX, ca.bottom + 22);
+    }
+
+    ctx.restore();
+  }
+};
+
+const chart = new Chart(document.getElementById('myChart'), {
+  type: 'line',
+  data: {
+    datasets: [{
+      label: 'Analysis cost as % of project total',
+      data: SIZES.map(s => ({ x: s, y: getPct(s) })),
+      borderColor: '#185FA5',
+      borderWidth: 2.5,
+      pointRadius: 3,
+      pointBackgroundColor: '#185FA5',
+      pointHoverRadius: 5,
+      fill: false,
+      tension: 0.42,
+    }]
+  },
+  plugins: [zonePlugin],
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    layout: { padding: { top: 28, bottom: 16, left: 8 } },
+    scales: {
+      x: {
+        type: 'logarithmic',
+        min: 10000,
+        max: 10000000,
+        title: { display: true, text: 'Total project cost', color: textCol, font: { size: 12 } },
+        ticks: {
+          color: textCol,
+          font: { size: 11 },
+          maxTicksLimit: 10,
+          callback(v) {
+            const map = { 10000: '$10K', 100000: '$100K', 1000000: '$1M', 10000000: '$10M' };
+            return map[v] ?? '';
+          }
+        },
+        grid: { color: gridCol }
+      },
+      y: {
+        min: 0,
+        max: 50,
+        title: { display: true, text: 'Fiscal analysis cost (% of project total)', color: textCol, font: { size: 12 } },
+        ticks: {
+          color: textCol,
+          font: { size: 11 },
+          stepSize: 10,
+          callback: v => v === 50 ? '50%+' : v + '%'
+        },
+        grid: { color: gridCol }
+      }
+    },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: isDark ? '#444441' : '#fff',
+        borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)',
+        borderWidth: 0.5,
+        titleColor: isDark ? '#f0ede6' : '#2c2c2a',
+        bodyColor: textCol,
+        padding: 10,
+        callbacks: {
+          title: (items) => 'Project size: ' + fmt(items[0].parsed.x),
+          label: (item) => {
+            const p = item.parsed.y;
+            return 'Analysis ≈ ' + (p >= 50 ? '50%+ ' : p.toFixed(1) + '% ') + 'of project cost';
+          }
+        }
+      }
+    }
+  }
+});
+
+function update() {
+  ac = parseInt(document.getElementById('costSlider').value, 10);
+  document.getElementById('costDisplay').textContent = fmt(ac);
+  document.getElementById('costAmt').textContent = fmtNoSign(ac);
+  chart.data.datasets[0].data = SIZES.map(s => ({ x: s, y: getPct(s) }));
+  const ts = getThresholdSize();
+  document.getElementById('thresholdLabel').textContent = fmt(Math.round(ts / 10000) * 10000);
+  chart.update('none');
+}
+
+document.getElementById('costSlider').addEventListener('input', update);
+update();
+</script>
